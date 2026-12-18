@@ -1185,18 +1185,19 @@ export function isUnsafeServiceBindingWithDevCfg(
 function applyHyperdriveEnvVars(
 	config: Config,
 	local: boolean,
-	logger: Logger
+	logger: Logger,
+	env: NodeJS.ProcessEnv
 ): void {
 	for (const hyperdrive of config.hyperdrive ?? []) {
 		const prefix = `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_`;
 		const deprecatedPrefix = `WRANGLER_HYPERDRIVE_LOCAL_CONNECTION_STRING_`;
 
 		let varName = `${prefix}${hyperdrive.binding}`;
-		let connectionStringFromEnv = process.env[varName];
+		let connectionStringFromEnv = env[varName];
 
 		if (!connectionStringFromEnv) {
 			varName = `${deprecatedPrefix}${hyperdrive.binding}`;
-			connectionStringFromEnv = process.env[varName];
+			connectionStringFromEnv = env[varName];
 		}
 
 		// only require a local connection string in the wrangler file or the env
@@ -1239,6 +1240,7 @@ function applyHyperdriveEnvVars(
  * @param local Whether the dev server should run locally.
  * @param inputBindings Additional bindings to merge on top of config bindings
  * @param defaultBindings Bindings used unless the config or caller overrides them
+ * @param hyperdriveEnv Environment used to resolve local Hyperdrive connections.
  * @returns The bindings for the Cloudflare Worker.
  */
 export function getBindings(
@@ -1248,9 +1250,10 @@ export function getBindings(
 	local: boolean,
 	inputBindings: StartDevWorkerInput["bindings"],
 	defaultBindings: StartDevWorkerInput["bindings"],
-	logger: Logger
+	logger: Logger,
+	hyperdriveEnv: NodeJS.ProcessEnv = process.env
 ): StartDevWorkerInput["bindings"] {
-	applyHyperdriveEnvVars(configParam, local, logger);
+	applyHyperdriveEnvVars(configParam, local, logger, hyperdriveEnv);
 
 	const bindings = convertConfigToBindings(configParam, {
 		usePreviewIds: true,

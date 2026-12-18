@@ -1,5 +1,8 @@
+import path from "node:path";
 import * as shared from "@cloudflare/dev-helpers/miniflare-options";
 import { logger } from "../logger";
+import { isCfAuthActive } from "../user";
+import { getDefaultEnvFiles, loadDotEnv } from "./dev-vars";
 import type { StartDevWorkerInput } from "@cloudflare/workers-utils";
 import type { Config } from "@cloudflare/workers-utils/config";
 import type { RemoteProxyConnectionString } from "miniflare";
@@ -36,6 +39,19 @@ export function getBindings(
 	inputBindings: StartDevWorkerInput["bindings"],
 	defaultBindings: StartDevWorkerInput["bindings"]
 ): StartDevWorkerInput["bindings"] {
+	// The cf delegate skips Wrangler's CLI dotenv middleware. Hyperdrive
+	// connections are independent of Worker secrets loaded from .dev.vars.
+	let hyperdriveEnv;
+	if (local && config.hyperdrive?.length && isCfAuthActive()) {
+		const files = envFiles ?? getDefaultEnvFiles(env);
+		hyperdriveEnv = loadDotEnv(
+			files.map((file) => path.resolve(file)),
+			{
+				includeProcessEnv: true,
+				silent: true,
+			}
+		);
+	}
 	return shared.getBindings(
 		config,
 		env,
@@ -43,7 +59,8 @@ export function getBindings(
 		local,
 		inputBindings,
 		defaultBindings,
-		logger
+		logger,
+		hyperdriveEnv
 	);
 }
 

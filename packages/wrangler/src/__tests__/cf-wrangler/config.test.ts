@@ -45,6 +45,47 @@ describe("cf-wrangler dev configuration", () => {
 		await controller.teardown();
 	});
 
+	it.for([
+		{ args: [], file: ".env" },
+		{ args: ["--mode", "staging"], file: ".env.staging" },
+		{ args: ["--env-file", "custom.env"], file: "custom.env" },
+		{ args: [], file: ".env", shell: "postgres://user:pass@localhost/shell" },
+	])(
+		"resolves Hyperdrive from $file with shell override $shell",
+		async ({ args, file, shell }, { expect }) => {
+			const key = "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB";
+			const url = "postgres://user:pass@localhost/file";
+			vi.stubEnv(key, shell);
+			vi.stubEnv("TEST_DB_URL", undefined);
+			await seed({
+				"cloudflare.config.ts": `export default {
+				worker: {
+					name: "hyperdrive-worker",
+					compatibilityDate: "2026-05-18",
+					entrypoint: "./index.js",
+					env: { DB: { type: "hyperdrive", id: "00000000000000000000000000000000" } },
+				},
+			};`,
+				"index.js": "export default {}",
+				".dev.vars": "WORKER_SECRET=value",
+				[file]: `TEST_DB_URL=${url}\n${key}=\${TEST_DB_URL}`,
+			});
+			await runCfWranglerDev({
+				...parseArgs(args),
+				disableDevRegistry: true,
+				showInteractiveDevSession: false,
+				onReady() {
+					setImmediate(() => devEnv.emit("teardown"));
+				},
+			});
+			expect(controller.latestConfig?.bindings?.DB).toMatchObject({
+				type: "hyperdrive",
+				localConnectionString: shell ?? url,
+			});
+			expect(process.env[key]).toBe(shell);
+		}
+	);
+
 	it.for([false, true])(
 		"loads explicit env files outside the project (override: %s)",
 		async (override, { expect }) => {
